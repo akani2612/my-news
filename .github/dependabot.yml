@@ -1,0 +1,7 @@
+# GitHub Actions の部品を自動で最新版に保つ（古い部品の脆弱性対策）
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; upgrade-insecure-requests">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>マイニュース</title>
+<meta name="description" content="自分用のニュースサイト。国内ニュース、地域の天気と交通、技術ニュース。">
+<meta name="theme-color" content="#1f4e9c">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap bar">
+    <a class="logo" href="#news">マイニュース</a>
+    <span id="today" class="today"></span>
+    <button id="reload" class="ghost" type="button" aria-label="今すぐ更新">更新</button>
+  </div>
+  <nav class="tabs" aria-label="ページ切り替え">
+    <div class="wrap tabrow">
+      <a href="#news" data-tab="news">国内</a>
+      <a href="#local" data-tab="local">地域</a>
+      <a href="#tech" data-tab="tech">技術</a>
+      <a href="#settings" data-tab="settings">設定</a>
+    </div>
+  </nav>
+</header>
+
+<main class="wrap">
+  <!-- トップ：国内ニュース -->
+  <section id="v-news" class="view">
+    <div class="head">
+      <h1>国内の最新ニュース</h1>
+      <p class="meta" id="news-meta">読み込み中…</p>
+    </div>
+    <div class="chips" id="news-chips"></div>
+    <ol class="list" id="news-list"></ol>
+    <button class="more" id="news-more" type="button" hidden>もっと見る</button>
+  </section>
+
+  <!-- タブ1：地域情報 -->
+  <section id="v-local" class="view" hidden>
+    <div class="head">
+      <h1 id="local-title">地域の天気と交通</h1>
+      <label class="pick">都道府県
+        <select id="pref"></select>
+      </label>
+    </div>
+    <div id="local-body"></div>
+  </section>
+
+  <!-- タブ2：技術情報 -->
+  <section id="v-tech" class="view" hidden>
+    <div class="head">
+      <h1>最新の技術ニュース</h1>
+      <p class="meta" id="tech-meta">読み込み中…</p>
+    </div>
+    <div class="chips" id="tech-chips"></div>
+    <ol class="list" id="tech-list"></ol>
+    <button class="more" id="tech-more" type="button" hidden>もっと見る</button>
+  </section>
+
+  <!-- タブ3：設定 -->
+  <section id="v-settings" class="view" hidden>
+    <div class="head"><h1>設定</h1><p class="meta">変更はこの端末のブラウザに自動で保存されます。</p></div>
+
+    <div class="card">
+      <h2>見た目</h2>
+      <div class="row"><span>画面の明るさ</span>
+        <div class="seg" id="s-theme">
+          <button type="button" data-v="auto">自動</button><button type="button" data-v="light">ライト</button><button type="button" data-v="dark">ダーク</button>
+        </div>
+      </div>
+      <div class="row"><label for="s-size">文字の大きさ <b id="s-size-v"></b></label>
+        <input type="range" id="s-size" min="13" max="24" step="1">
+      </div>
+      <div class="row"><label for="s-font">フォント</label>
+        <select id="s-font">
+          <option value="sans">ゴシック（標準）</option>
+          <option value="ud">UDゴシック（読みやすさ重視）</option>
+          <option value="round">丸ゴシック</option>
+          <option value="serif">明朝</option>
+        </select>
+      </div>
+      <div class="row"><span>テーマカラー</span><div class="swatches" id="s-accent"></div></div>
+    </div>
+
+    <div class="card">
+      <h2>自動更新</h2>
+      <div class="row"><label for="s-refresh">更新の間隔</label>
+        <select id="s-refresh">
+          <option value="0">オフ（自動更新しない）</option>
+          <option value="5">5分ごと</option>
+          <option value="10">10分ごと</option>
+          <option value="15">15分ごと</option>
+          <option value="30">30分ごと</option>
+          <option value="60">60分ごと</option>
+        </select>
+      </div>
+      <p class="note">ニュースの元データは約30分ごとに集め直しています。</p>
+    </div>
+
+    <div class="card">
+      <h2>ニュースの見やすさ</h2>
+      <div class="row"><label for="s-dim">読んだ記事を薄く表示</label><input type="checkbox" id="s-dim" class="sw"></div>
+      <div class="row"><label for="s-summary">記事の要約を表示</label><input type="checkbox" id="s-summary" class="sw"></div>
+      <div class="row"><label for="s-newtab">記事を新しいタブで開く</label><input type="checkbox" id="s-newtab" class="sw"></div>
+      <div class="row"><label for="s-count">一度に表示する件数</label>
+        <select id="s-count"><option>10</option><option>20</option><option>30</option><option>50</option><option>100</option></select>
+      </div>
+      <div class="row col"><span>国内ニュースで表示するカテゴリ</span><div class="checks" id="s-cat-news"></div></div>
+      <div class="row col"><span>技術ニュースで表示するカテゴリ</span><div class="checks" id="s-cat-tech"></div></div>
+      <div class="row col"><label for="s-mute">表示しないキーワード（読点・改行区切り）</label>
+        <textarea id="s-mute" rows="2" placeholder="例：宝くじ、占い"></textarea>
+        <span class="note">芸能・スポーツの記事は、あらかじめ自動で除いています。</span>
+      </div>
+      <div class="row"><span>既読の記録</span><button type="button" class="ghost" id="s-clear-read">既読をすべて消す</button></div>
+    </div>
+
+    <div class="card">
+      <h2>スマホやPCで便利な使い方</h2>
+      <div id="tips"></div>
+    </div>
+
+    <div class="card">
+      <h2>初期化</h2>
+      <div class="row"><span>すべての設定を最初の状態に戻します</span><button type="button" class="ghost danger" id="s-reset">初期化する</button></div>
+      <p class="note" id="s-reset-ask" hidden>本当に戻しますか？ <button type="button" class="ghost danger" id="s-reset-yes">戻す</button> <button type="button" class="ghost" id="s-reset-no">やめる</button></p>
+    </div>
+
+    <p class="credit">出典：NHK、Yahoo!ニュース、ITmedia、Impress Watch、Publickey の各RSS／天気・警報は気象庁／鉄道遅延は「鉄道遅延情報のjson」（レイルウェイズ研究所）。記事の著作権は各配信元にあります。</p>
+  </section>
+</main>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
