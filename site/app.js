@@ -264,7 +264,7 @@ async function renderLocal(){
     if(trainCache.items.length) h += `<details><summary>全国の遅延（${trainCache.items.length}路線）</summary>${li(trainCache.items)}</details>`;
     h += `<p class="note">${esc(hm(trainCache.updated))} 時点。路線の詳細や運休は下のリンクで確認できます。</p>`;
   }else{
-    h += '<p>遅延情報を読み込めませんでした。下のリンクから確認してください。</p>';
+    h += '<p>いまは遅延情報の取得元につながりません。下の「電車の運行情報」から確認してください。</p>';
   }
   h += '</div>';
 

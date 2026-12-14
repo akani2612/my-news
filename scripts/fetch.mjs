@@ -147,10 +147,12 @@ async function weather() {
 
 async function trains() {
   try {
-    const list = await get('https://tetsudo.rti-giken.jp/free/delay.json', 'json');
+    let list;
+    try { list = await get('https://tetsudo.rti-giken.jp/free/delay.json', 'json'); }
+    catch (e) { console.log('鉄道遅延(https):', e.message, e.cause?.code || ''); list = await get('http://tetsudo.rti-giken.jp/free/delay.json', 'json'); }
     return { updated: new Date().toISOString(), ok: true, items: (Array.isArray(list) ? list : []).slice(0, 500).map(x => ({ name: String(x.name ?? '').slice(0, 100), company: String(x.company ?? '').slice(0, 100), at: Number.isFinite(x.lastupdate_gmt) && x.lastupdate_gmt ? new Date(x.lastupdate_gmt * 1000).toISOString() : null })) };
   } catch (e) {
-    return { updated: new Date().toISOString(), ok: false, err: String(e.message || e), items: [] };
+    return { updated: new Date().toISOString(), ok: false, err: String(e.message || e) + ' ' + (e.cause?.code || ''), items: [] };
   }
 }
 
