@@ -255,18 +255,16 @@ async function renderLocal(){
   }
 
   // 交通：鉄道
-  h += '<div class="card"><h2>鉄道の遅延</h2>';
+  // 取得元につながらないときは、この欄ごと出さずに下のリンクで確認してもらう
   if(trainCache && trainCache.ok){
+    h += '<div class="card"><h2>鉄道の遅延</h2>';
     const keys = RAIL[region] || [];
     const mine = trainCache.items.filter(t => keys.some(k => (t.company || '').includes(k) || (t.name || '').includes(k)));
     const li = arr => `<ul class="delays">${arr.map(t => `<li><span>${esc(t.name)}<span class="meta">（${esc(t.company)}）</span></span><span>${t.at ? esc(ago(t.at)) : ''}</span></li>`).join('')}</ul>`;
     h += mine.length ? `<p class="note">この地方の鉄道会社で遅延が出ている路線</p>${li(mine)}` : '<p>この地方の鉄道会社では、遅延の情報は出ていません。</p>';
     if(trainCache.items.length) h += `<details><summary>全国の遅延（${trainCache.items.length}路線）</summary>${li(trainCache.items)}</details>`;
-    h += `<p class="note">${esc(hm(trainCache.updated))} 時点。路線の詳細や運休は下のリンクで確認できます。</p>`;
-  }else{
-    h += '<p>いまは遅延情報の取得元につながりません。下の「電車の運行情報」から確認してください。</p>';
+    h += `<p class="note">${esc(hm(trainCache.updated))} 時点。路線の詳細や運休は下のリンクで確認できます。</p></div>`;
   }
-  h += '</div>';
 
   // 交通：リンク
   const nx = NEXCO[region];
