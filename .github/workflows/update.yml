@@ -35,7 +35,7 @@ jobs:
       - name: 更新したサイトがすぐ反映されるよう、ファイル名に版番号を付ける
         run: sed -i "s/\(app\.js\|theme\.js\|style\.css\)\"/\1?v=${GITHUB_SHA::8}\"/g" site/index.html
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: site
       - id: deploy
