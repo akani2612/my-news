@@ -180,7 +180,7 @@ const newsFeed = makeFeed('news', 'news.json', NEWS_CATS, 'hideNews');
 const techFeed = makeFeed('tech', 'tech.json', TECH_CATS, 'hideTech');
 
 // ===== 地域（天気・交通） =====
-let wxCache = {}, trainCache = null;
+let wxCache = {}, trainCache = null, localNews = {}, localAll = false;
 function prefSelect(){
   $('pref').innerHTML = '<option value="">選んでください</option>' + PREFS.map((p, i) => `<option value="${i+1}">${p[0]}</option>`).join('');
   $('pref').value = pref || '';
@@ -235,6 +235,7 @@ async function renderLocal(){
   if(!wxCache[code]) body.innerHTML = '<p class="meta">読み込み中…</p>';
   try{ wxCache[code] = await load(`data/weather/${code}.json`); }catch(e){}
   try{ trainCache = await load('data/trains.json'); }catch(e){}
+  try{ localNews[pref] = await load(`data/local/${pref}.json`); }catch(e){}
   const d = wxCache[code], w = parseWeather(d), wn = parseWarnings(d);
   let h = '';
 
@@ -262,6 +263,21 @@ async function renderLocal(){
     h += `<div class="card"><h2>週間予報</h2><div class="week">${w.week.slice(0, 7).map(x => `<div>${md(x.date)}<br>(${WD[x.date.getDay()]})${icon(x.code)}`
       + `<span class="hi">${x.hi ? esc(x.hi) : '-'}</span>/<span class="lo">${x.lo ? esc(x.lo) : '-'}</span><br><span class="meta">${x.pop ? esc(x.pop) + '%' : ''}</span></div>`).join('')}</div></div>`;
   }
+  // 地域のニュース
+  {
+    const ln = localNews[pref];
+    const mute = S.mute.split(/[、,，\n]/).map(s => s.trim()).filter(Boolean);
+    const arr = ln && Array.isArray(ln.items) ? ln.items.filter(it => it && typeof it.t === 'string' && (it.l = safeUrl(it.l)) && !mute.some(w => it.t.includes(w))) : [];
+    const shown = localAll ? arr : arr.slice(0, 10);
+    const tgt = S.newtab ? ' target="_blank" rel="noopener noreferrer"' : ' rel="noreferrer"';
+    h += `<div class="card"><h2>${esc(name)}のニュース</h2>`;
+    h += arr.length ? `<ol class="list" id="local-list">${shown.map(it => `<li class="${S.dim && readSet.has(it.l) ? 'read' : ''}"><a href="${esc(it.l)}"${tgt} data-url="${esc(it.l)}"><span class="t">${esc(it.t)}</span><span class="m"><span>${esc(it.s)}</span><span>${esc(ago(it.p))}</span></span></a></li>`).join('')}</ol>`
+      + (arr.length > shown.length ? '<button class="more" id="local-more" type="button">もっと見る</button>' : '')
+      + `<p class="note mt">${esc(hm(ln.updated))} 時点・ここ3日の記事（Google ニュースより。芸能・スポーツは除外）</p>`
+      : '<p>この県のニュースはまだありません。少し待ってから「更新」を押してください。</p>';
+    h += '</div>';
+  }
+
   if(d && d.overview && d.overview.text){
     h += `<div class="card"><details><summary>気象庁の解説を読む（${esc(hm(d.overview.reportDatetime))} 発表）</summary><p class="overview">${esc(d.overview.text)}</p></details></div>`;
   }
@@ -290,6 +306,8 @@ async function renderLocal(){
   ];
   h += `<div class="card"><h2>交通情報・天気の詳細リンク</h2><div class="links">${links.map(l => `<a href="${esc(l[2])}" target="_blank" rel="noopener noreferrer">${esc(l[0])}<small>${esc(l[1])}</small></a>`).join('')}</div></div>`;
   body.innerHTML = h;
+  const lm = $('local-more'); if(lm) lm.addEventListener('click', () => { localAll = true; renderLocal(); });
+  const ll = $('local-list'); if(ll) ll.addEventListener('click', e => { const x = e.target.closest('a[data-url]'); if(x){ markRead(x.dataset.url); setTimeout(() => x.parentElement.classList.toggle('read', S.dim), 300); } });
 }
 
 // ヘッダーに今日の日付と保存した県の天気
@@ -319,7 +337,7 @@ const TIPS = [
   ['このサイト', [
     '設定・既読・選んだ県は、使っている端末のブラウザに保存されます。スマホとPCでは別々に設定してください。',
     'ブラウザの履歴やサイトデータを消すと、設定も最初の状態に戻ります。',
-    'iPhoneでは、Safariとホーム画面のアイコンで保存場所が別になります。設定の「ホーム画面に追加」から追加すると、そのときの設定と県が引き継がれます。',
+    'iPhoneでは、Safariとホーム画面のアイコンで保存場所が別になります。画面上の「Safariで開く」を押すと、今の設定と県のままSafariで開けます。',
     'ニュースは約30分ごとに自動で集め直しています（GitHubの混雑で少し遅れることがあります）。',
   ]],
 ];
@@ -366,7 +384,7 @@ function route(){
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
-$('pref').addEventListener('change', e => { pref = +e.target.value || null; store.set('pref', pref); if(pref) toast('この県を保存しました'); renderLocal().then(renderToday); });
+$('pref').addEventListener('change', e => { localAll = false; pref = +e.target.value || null; store.set('pref', pref); if(pref) toast('この県を保存しました'); renderLocal().then(renderToday); });
 
 // ===== 更新 =====
 let lastLoad = 0, timer = null;
@@ -395,34 +413,19 @@ function carryUrl(){
   const bytes = new TextEncoder().encode(json); let bin = ''; bytes.forEach(b => { bin += String.fromCharCode(b); });
   return location.pathname + '?c=' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') + '#news';
 }
-function renderA2hs(){
-  $('a2hs-state').textContent = isStandalone()
-    ? 'いまはホーム画面から開いています。アイコンを消してしまったときや、作り直したいときは下のボタンから追加できます。'
-    : 'ホーム画面に追加すると、アプリのようにワンタップで開けます。';
+// 画面上の「Safariで開く」：ホーム画面のアイコンから開いていても、Safariで同じページを開く
+function updateSafariLink(){
+  const el = $('open-safari'); if(!el) return;
+  const url = new URL(carryUrl(), location.href); url.hash = location.hash || '#news';
+  if(isIOS){ el.href = 'x-safari-' + url.href; el.removeAttribute('target'); el.textContent = 'Safariで開く'; }
+  else { el.href = url.href; el.target = '_blank'; el.textContent = 'ブラウザで開く'; }
 }
-$('a2hs-go').addEventListener('click', async () => {
-  // 今の設定と県をアドレスに入れておく（追加したアイコンを最初に開いたときに引き継がれる）
-  try{ history.replaceState(null, '', carryUrl()); }catch(e){}
-  if(installEvt){
-    installEvt.prompt();
-    try{ const r = await installEvt.userChoice; if(r.outcome === 'accepted') toast('ホーム画面に追加しました'); }catch(e){}
-    installEvt = null; return;
-  }
-  const steps = isStandalone()
-    ? ['ホーム画面から開いている画面では、追加の操作ができません。', 'Safari（Androidは Chrome）でこのサイトを開き、設定のこのボタンをもう一度押してください。']
-    : isIOS
-    ? ['画面の下（iPadは上）にある共有ボタン（四角から矢印が出ているマーク）を押します。', 'メニューを上にスクロールして「ホーム画面に追加」を押します。見当たらないときは「その他」や「…」の中にあります。', '右上の「追加」を押すと、ホーム画面に「マイニュース」のアイコンができます。']
-    : ['ブラウザのメニュー（︙ や …）を開きます。', '「ホーム画面に追加」または「アプリをインストール」を選びます。', 'PCの Chrome や Edge では、アドレス欄の右にあるインストールのマークからも追加できます。'];
-  if(isStandalone()){ try{ history.replaceState(null, '', location.pathname + location.hash); }catch(e){} }
-  const box = $('a2hs-steps'); box.hidden = false;
-  box.innerHTML = '<ol class="steps">' + steps.map(s => `<li>${esc(s)}</li>`).join('') + '</ol>'
-    + (isStandalone() ? '' : '<p class="note">追加したアイコンを初めて開くと、今の設定と選んだ県がそのまま使われます。</p>');
-  box.scrollIntoView({block:'nearest'});
-});
+$('open-safari').addEventListener('click', updateSafariLink);
+$('open-safari').addEventListener('touchstart', updateSafariLink, {passive:true});
 
 // 保存した県や設定がブラウザに消されにくくなるよう、長期保存をお願いする
 try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){}
 
 // ===== 開始 =====
-applyLook(); prefSelect(); renderSettings(); renderA2hs(); renderToday(); route(); setupTimer(); refreshAll();
+applyLook(); prefSelect(); renderSettings(); updateSafariLink(); renderToday(); route(); setupTimer(); refreshAll();
 }

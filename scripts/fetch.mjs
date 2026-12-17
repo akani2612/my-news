@@ -145,6 +145,42 @@ async function weather() {
   return ok;
 }
 
+// ---- 都道府県ごとの地域ニュース（Google ニュースの検索RSS、無料） ----
+const PREF_NAMES = ['北海道','青森県','岩手県','宮城県','秋田県','山形県','福島県','茨城県','栃木県','群馬県','埼玉県','千葉県','東京都','神奈川県',
+  '新潟県','富山県','石川県','福井県','山梨県','長野県','岐阜県','静岡県','愛知県','三重県','滋賀県','京都府','大阪府','兵庫県','奈良県','和歌山県',
+  '鳥取県','島根県','岡山県','広島県','山口県','徳島県','香川県','愛媛県','高知県','福岡県','佐賀県','長崎県','熊本県','大分県','宮崎県','鹿児島県','沖縄県'];
+async function localNews() {
+  await mkdir(`${OUT}/local`, { recursive: true });
+  let ok = 0;
+  await pool(PREF_NAMES.map((n, i) => [n, i + 1]), 3, async ([name, no]) => {
+    const q = encodeURIComponent(`"${name}" when:3d`);
+    const url = `https://news.google.com/rss/search?q=${q}&hl=ja&gl=JP&ceid=JP:ja`;
+    let items = [];
+    try {
+      const xml = await get(url);
+      const blocks = xml.slice(0, MAX_BYTES).match(/<item[\s>][\s\S]*?<\/item>/gi) || [];
+      const seen = new Set();
+      for (const b of blocks) {
+        const src = strip(tag(b, ['source'])).slice(0, 60);
+        let t = strip(tag(b, ['title'])).slice(0, 300);
+        if (src && t.endsWith(' - ' + src)) t = t.slice(0, -(src.length + 3));
+        const l = strip(tag(b, ['link']));
+        const d = Date.parse(strip(tag(b, ['pubDate'])));
+        if (!t || !/^https?:\/\/[^\s"'<>]+$/.test(l) || l.length > 2000) continue;
+        if (EXCLUDE.some(w => t.includes(w))) continue;
+        const key = t.replace(/\s/g, ''); if (seen.has(key)) continue; seen.add(key);
+        items.push({ t, l, s: src || 'Google ニュース', p: isNaN(d) ? null : new Date(d).toISOString() });
+      }
+      items.sort((a, b) => (b.p || '').localeCompare(a.p || ''));
+      items = items.slice(0, 40);
+      ok++;
+    } catch (e) { /* 取得できない県は空のまま */ }
+    await writeFile(`${OUT}/local/${no}.json`, JSON.stringify({ updated: new Date().toISOString(), items }));
+    await new Promise(r => setTimeout(r, 300));
+  });
+  return ok;
+}
+
 async function trains() {
   try {
     let list;
@@ -157,11 +193,12 @@ async function trains() {
 }
 
 await mkdir(OUT, { recursive: true });
-const [news, tech, w, tr] = await Promise.all([collect(DOMESTIC, false), collect(TECH, true), weather(), trains()]);
+const [news, tech, w, tr, ln] = await Promise.all([collect(DOMESTIC, false), collect(TECH, true), weather(), trains(), localNews()]);
 await writeFile(`${OUT}/news.json`, JSON.stringify(news));
 await writeFile(`${OUT}/tech.json`, JSON.stringify(tech));
 await writeFile(`${OUT}/trains.json`, JSON.stringify(tr));
 console.log('国内', news.items.length, '件'); console.table(news.status);
 console.log('技術', tech.items.length, '件'); console.table(tech.status);
 console.log('天気', w, '/', PREFS.length, '県');
+console.log('地域ニュース', ln, '/ 47 県');
 console.log('鉄道遅延', tr.ok ? tr.items.length + '件' : '取得失敗 ' + tr.err);
