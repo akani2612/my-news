@@ -10,7 +10,10 @@
 <meta name="theme-color" content="#1f4e9c">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="マイニュース">
 <link rel="stylesheet" href="style.css">
 <script src="theme.js"></script>
 </head>
@@ -68,6 +71,13 @@
   <!-- タブ3：設定 -->
   <section id="v-settings" class="view" hidden>
     <div class="head"><h1>設定</h1><p class="meta">変更はこの端末のブラウザに自動で保存されます。</p></div>
+
+    <div class="card" id="a2hs">
+      <h2>ホーム画面に追加</h2>
+      <p class="note" id="a2hs-state"></p>
+      <div class="row"><span>今の設定と選んだ県を引き継いで、ホーム画面に追加します</span><button type="button" class="ghost" id="a2hs-go">ホーム画面に追加する</button></div>
+      <div id="a2hs-steps" hidden></div>
+    </div>
 
     <div class="card">
       <h2>見た目</h2>

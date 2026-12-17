@@ -74,6 +74,16 @@ const store = {
   get(k, d){ try{ const v = localStorage.getItem('mynews.'+k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } },
   set(k, v){ try{ localStorage.setItem('mynews.'+k, JSON.stringify(v)); }catch(e){} },
 };
+// ホーム画面に追加したときの引き継ぎデータ（?c=…）。この端末側にまだ保存がないときだけ使う
+const carry = (() => { try{
+  const c = new URLSearchParams(location.search).get('c'); if(!c) return null;
+  const bin = atob(c.replace(/-/g, '+').replace(/_/g, '/'));
+  return JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, ch => ch.charCodeAt(0))));
+}catch(e){ return null; } })();
+if(carry){
+  if(store.get('settings', null) == null && carry.s) store.set('settings', clean(carry.s));
+  if(store.get('pref', null) == null && Number.isInteger(carry.p) && carry.p >= 1 && carry.p <= 47) store.set('pref', carry.p);
+}
 let S = clean(store.get('settings', {}));
 let readSet = new Set((a => Array.isArray(a) ? a.filter(x => typeof x === 'string') : [])(store.get('read', [])));
 let pref = store.get('pref', null); if(!(Number.isInteger(pref) && pref >= 1 && pref <= 47)) pref = null;
@@ -309,6 +319,7 @@ const TIPS = [
   ['このサイト', [
     '設定・既読・選んだ県は、使っている端末のブラウザに保存されます。スマホとPCでは別々に設定してください。',
     'ブラウザの履歴やサイトデータを消すと、設定も最初の状態に戻ります。',
+    'iPhoneでは、Safariとホーム画面のアイコンで保存場所が別になります。設定の「ホーム画面に追加」から追加すると、そのときの設定と県が引き継がれます。',
     'ニュースは約30分ごとに自動で集め直しています（GitHubの混雑で少し遅れることがあります）。',
   ]],
 ];
@@ -374,6 +385,44 @@ function setupTimer(){
 document.addEventListener('visibilitychange', () => { if(!document.hidden && S.refresh > 0 && Date.now() - lastLoad > S.refresh * 60000) refreshAll(); });
 $('reload').addEventListener('click', async () => { await refreshAll(); toast('最新の情報にしました'); });
 
+// ===== ホーム画面に追加 =====
+const isStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
+function carryUrl(){
+  const json = JSON.stringify({s:S, p:pref});
+  const bytes = new TextEncoder().encode(json); let bin = ''; bytes.forEach(b => { bin += String.fromCharCode(b); });
+  return location.pathname + '?c=' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') + '#news';
+}
+function renderA2hs(){
+  $('a2hs-state').textContent = isStandalone()
+    ? 'いまはホーム画面から開いています。アイコンを消してしまったときや、作り直したいときは下のボタンから追加できます。'
+    : 'ホーム画面に追加すると、アプリのようにワンタップで開けます。';
+}
+$('a2hs-go').addEventListener('click', async () => {
+  // 今の設定と県をアドレスに入れておく（追加したアイコンを最初に開いたときに引き継がれる）
+  try{ history.replaceState(null, '', carryUrl()); }catch(e){}
+  if(installEvt){
+    installEvt.prompt();
+    try{ const r = await installEvt.userChoice; if(r.outcome === 'accepted') toast('ホーム画面に追加しました'); }catch(e){}
+    installEvt = null; return;
+  }
+  const steps = isStandalone()
+    ? ['ホーム画面から開いている画面では、追加の操作ができません。', 'Safari（Androidは Chrome）でこのサイトを開き、設定のこのボタンをもう一度押してください。']
+    : isIOS
+    ? ['画面の下（iPadは上）にある共有ボタン（四角から矢印が出ているマーク）を押します。', 'メニューを上にスクロールして「ホーム画面に追加」を押します。見当たらないときは「その他」や「…」の中にあります。', '右上の「追加」を押すと、ホーム画面に「マイニュース」のアイコンができます。']
+    : ['ブラウザのメニュー（︙ や …）を開きます。', '「ホーム画面に追加」または「アプリをインストール」を選びます。', 'PCの Chrome や Edge では、アドレス欄の右にあるインストールのマークからも追加できます。'];
+  if(isStandalone()){ try{ history.replaceState(null, '', location.pathname + location.hash); }catch(e){} }
+  const box = $('a2hs-steps'); box.hidden = false;
+  box.innerHTML = '<ol class="steps">' + steps.map(s => `<li>${esc(s)}</li>`).join('') + '</ol>'
+    + (isStandalone() ? '' : '<p class="note">追加したアイコンを初めて開くと、今の設定と選んだ県がそのまま使われます。</p>');
+  box.scrollIntoView({block:'nearest'});
+});
+
+// 保存した県や設定がブラウザに消されにくくなるよう、長期保存をお願いする
+try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){}
+
 // ===== 開始 =====
-applyLook(); prefSelect(); renderSettings(); renderToday(); route(); setupTimer(); refreshAll();
+applyLook(); prefSelect(); renderSettings(); renderA2hs(); renderToday(); route(); setupTimer(); refreshAll();
 }
