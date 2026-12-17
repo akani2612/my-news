@@ -195,6 +195,8 @@ function parseWeather(d){
       const day = out.days.find(x => sameDay(x.date, dt)); if(!day || v === '' || v == null) return;
       if(dt.h === 0) day.lo = v; else day.hi = v;
     });
+    // 夜中は発表済みの予報に「昨日」が残るため、今日より前の日は除く
+    out.days = out.days.filter(x => x.date >= todayJ());
     out.days.forEach(x => { if(x.lo != null && x.lo === x.hi && sameDay(x.date, todayJ())) delete x.lo; });
   }
   const w = f[1] && f[1].timeSeries;
@@ -237,7 +239,7 @@ async function renderLocal(){
   // 天気
   h += '<div class="grid mt">';
   if(w.days.length){
-    h += w.days.slice(0, 2).map((x, i) => `<div class="card"><h2>${sameDay(x.date, todayJ()) ? '今日' : '明日'} ${md(x.date)}(${WD[x.date.getDay()]}) <span class="meta">${esc(w.area)}</span></h2>`
+    h += w.days.slice(0, 2).map((x, i) => `<div class="card"><h2>${sameDay(x.date, todayJ()) ? '今日' : sameDay(x.date, new Date(todayJ().getTime() + 864e5)) ? '明日' : ''} ${md(x.date)}(${WD[x.date.getDay()]}) <span class="meta">${esc(w.area)}</span></h2>`
       + `<div class="wx-now">${icon(x.code)}<div><div class="big">${esc((x.text || '').replace(/　/g, ' '))}</div>`
       + `<div class="temps">${x.hi != null ? `<span class="hi">${esc(x.hi)}℃</span>` : ''}${x.hi != null && x.lo != null ? ' / ' : ''}${x.lo != null ? `<span class="lo">${esc(x.lo)}℃</span>` : ''} <span class="meta">${esc(w.city)}</span></div></div></div>`
       + (i === 0 && w.pops.length ? `<div class="pops">${w.pops.slice(0, 4).map(p => `<div>${pad(p.t.h)}時〜<b>${esc(p.v)}%</b></div>`).join('')}</div><p class="note mt">降水確率</p>` : '')
