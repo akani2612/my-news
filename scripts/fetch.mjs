@@ -27,7 +27,6 @@ const DOMESTIC_PRIVATE = [
   { url: 'https://www.asahi.com/rss/asahi/national.rdf', src: '朝日新聞', cat: '社会' },
   { url: 'https://www.asahi.com/rss/asahi/politics.rdf', src: '朝日新聞', cat: '政治' },
   { url: 'https://www.asahi.com/rss/asahi/business.rdf', src: '朝日新聞', cat: '経済' },
-  { url: 'https://www.asahi.com/rss/asahi/tech_science.rdf', src: '朝日新聞', cat: '科学・医療' },
   { url: 'https://mainichi.jp/rss/etc/mainichi-flash.rss', src: '毎日新聞', cat: '主要' },
 ];
 
