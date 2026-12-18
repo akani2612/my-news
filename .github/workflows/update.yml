@@ -32,6 +32,8 @@ jobs:
           node-version: 22
       - name: ニュース・天気・遅延情報を取得
         run: node scripts/fetch.mjs site/data
+        env:
+          NEWS_KEY: ${{ secrets.NEWS_KEY }}
       - name: 更新したサイトがすぐ反映されるよう、ファイル名に版番号を付ける
         run: sed -i "s/\(app\.js\|theme\.js\|style\.css\)\"/\1?v=${GITHUB_SHA::8}\"/g" site/index.html
       - uses: actions/configure-pages@v5

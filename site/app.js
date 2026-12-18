@@ -42,7 +42,7 @@ const WARN = {'02':'暴風雪警報','03':'大雨警報','04':'洪水警報','05
  '18':'洪水注意報','19':'高潮注意報','20':'濃霧注意報','21':'乾燥注意報','22':'なだれ注意報','23':'低温注意報','24':'霜注意報',
  '25':'着氷注意報','26':'着雪注意報','27':'その他の注意報','32':'暴風雪特別警報','33':'大雨特別警報','35':'暴風特別警報',
  '36':'大雪特別警報','37':'波浪特別警報','38':'高潮特別警報'};
-const NEWS_CATS = ['主要','社会','経済','科学・医療','地域'];
+const NEWS_CATS = ['主要','社会','政治','経済','科学・医療','地域'];
 const TECH_CATS = ['AI','スマホ','PC','IT・ネット'];
 const ACCENTS = [['#1f4e9c','藍'],['#c0392b','朱'],['#1e7a55','緑'],['#6b4fa0','紫'],['#c46a12','橙'],['#0f7c8c','青緑'],['#333a40','墨']];
 const DEFAULTS = {theme:'auto',size:16,font:'sans',accent:'#1f4e9c',refresh:15,dim:true,summary:true,newtab:true,count:20,hideNews:[],hideTech:[],mute:''};
@@ -103,7 +103,38 @@ function ago(iso){
 }
 function hm(iso){ const d = new Date(iso); return `${md(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
 function toast(t){ const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 1800); }
-async function load(path){ const r = await fetch(path + '?t=' + Date.now(), {cache:'no-store'}); if(!r.ok) throw new Error(r.status); return r.json(); }
+// 合言葉で鍵がかかったデータを開く（合言葉はこの端末にだけ保存）
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const keyCache = {};
+async function decrypt(o, pass){
+  const k = pass + '|' + o.salt;
+  if(!keyCache[k]){
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+    keyCache[k] = await crypto.subtle.deriveKey({name:'PBKDF2', salt:b64(o.salt), iterations:200000, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['decrypt']);
+  }
+  const plain = await crypto.subtle.decrypt({name:'AES-GCM', iv:b64(o.iv)}, keyCache[k], b64(o.data));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+let locked = false;
+async function load(path){
+  const r = await fetch(path + '?t=' + Date.now(), {cache:'no-store'}); if(!r.ok) throw new Error(r.status);
+  const o = await r.json();
+  if(!o || o.enc !== 1) return o;
+  const pass = store.get('key', '');
+  if(pass){ try{ const v = await decrypt(o, pass); setLocked(false); return v; }catch(e){} }
+  setLocked(true); throw new Error('locked');
+}
+function setLocked(v){ locked = v; $('lock').hidden = !v; }
+$('lock').addEventListener('submit', async e => {
+  e.preventDefault();
+  const pass = $('lock-key').value; if(!pass) return;
+  $('lock-msg').textContent = '確認中…';
+  try{
+    const r = await fetch('data/news.json?t=' + Date.now(), {cache:'no-store'}); const o = await r.json();
+    if(o.enc === 1) await decrypt(o, pass);
+    store.set('key', pass); $('lock-key').value = ''; $('lock-msg').textContent = ''; setLocked(false); toast('開きました'); refreshAll();
+  }catch(err){ $('lock-msg').textContent = '合言葉が違います。もう一度入力してください。'; }
+});
 
 // 天気アイコン（気象庁の天気コードの先頭の数字：1晴 2曇 3雨 4雪）
 function icon(code){
@@ -139,7 +170,8 @@ function makeFeed(key, file, cats, hideKey){
   const list = $(key + '-list'), meta = $(key + '-meta'), more = $(key + '-more'), chips = $(key + '-chips');
   function visibleCats(){ return cats.filter(c => !S[hideKey].includes(c)); }
   function renderChips(){
-    const cs = ['すべて', ...visibleCats()];
+    const have = new Set((st.data && st.data.items || []).map(it => it.c));
+    const cs = ['すべて', ...visibleCats().filter(c => !st.data || have.has(c))];
     if(!cs.includes(st.chip)) st.chip = 'すべて';
     chips.innerHTML = cs.map(c => `<button type="button" data-c="${esc(c)}" aria-pressed="${c === st.chip}">${esc(c)}</button>`).join('');
   }
@@ -152,7 +184,7 @@ function makeFeed(key, file, cats, hideKey){
   }
   function render(){
     renderChips();
-    if(st.err && !st.data){ meta.textContent = 'ニュースを読み込めませんでした。少し待ってから「更新」を押してください。'; list.innerHTML = ''; return; }
+    if(st.err && !st.data){ meta.textContent = locked ? '上で合言葉を入力すると表示されます。' : 'ニュースを読み込めませんでした。少し待ってから「更新」を押してください。'; list.innerHTML = ''; return; }
     if(!st.data){ return; }
     meta.textContent = `${hm(st.data.updated)} 時点の情報`;
     const all = items(), arr = all.slice(0, st.shown);

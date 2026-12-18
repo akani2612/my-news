@@ -1,6 +1,12 @@
 // ニュース・天気・鉄道遅延を集めて site/data/ に JSON で保存するスクリプト
 // GitHub Actions から30分ごとに実行されます（追加ライブラリ不要、Node 20以上）
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { webcrypto as wc, randomBytes } from 'node:crypto';
+
+// 合言葉（GitHub の Secrets に NEWS_KEY として登録）がある時だけ、
+// 「個人の私的利用のみ可」の取得元も使い、ニュースのデータを暗号化して自分だけが読めるようにする
+const KEY = process.env.NEWS_KEY || '';
+const PRIVATE = KEY.length >= 4;
 
 const OUT = process.argv[2] || 'site/data';
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -14,6 +20,17 @@ const DOMESTIC = [
   { url: 'https://news.yahoo.co.jp/rss/topics/business.xml', src: 'Yahoo!ニュース', cat: '経済' },
   { url: 'https://news.yahoo.co.jp/rss/topics/science.xml', src: 'Yahoo!ニュース', cat: '科学・医療' },
 ];
+// 個人利用に限って許可されている取得元（合言葉があるときだけ使う）
+const DOMESTIC_PRIVATE = [
+  { url: 'https://www.jiji.com/rss/ranking.rdf', src: '時事ドットコム', cat: '主要' },
+  { url: 'https://www.asahi.com/rss/asahi/newsheadlines.rdf', src: '朝日新聞', cat: '主要' },
+  { url: 'https://www.asahi.com/rss/asahi/national.rdf', src: '朝日新聞', cat: '社会' },
+  { url: 'https://www.asahi.com/rss/asahi/politics.rdf', src: '朝日新聞', cat: '政治' },
+  { url: 'https://www.asahi.com/rss/asahi/business.rdf', src: '朝日新聞', cat: '経済' },
+  { url: 'https://www.asahi.com/rss/asahi/tech_science.rdf', src: '朝日新聞', cat: '科学・医療' },
+  { url: 'https://mainichi.jp/rss/etc/mainichi-flash.rss', src: '毎日新聞', cat: '主要' },
+];
+
 const TECH = [
   { url: 'https://rss.itmedia.co.jp/rss/2.0/aiplus.xml', src: 'ITmedia AI+', cat: 'AI' },
   { url: 'https://rss.itmedia.co.jp/rss/2.0/news_bursts.xml', src: 'ITmedia NEWS', cat: 'IT・ネット' },
@@ -110,6 +127,16 @@ async function collect(feeds, isTech) {
   return { updated: new Date().toISOString(), items: all.slice(0, 300), status, all };
 }
 
+async function enc(obj) {
+  if (!PRIVATE) return JSON.stringify(obj);
+  const salt = randomBytes(16), iv = randomBytes(12);
+  const base = await wc.subtle.importKey('raw', new TextEncoder().encode(KEY), 'PBKDF2', false, ['deriveKey']);
+  const key = await wc.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 200000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+  const data = new Uint8Array(await wc.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(obj))));
+  const b = u => Buffer.from(u).toString('base64');
+  return JSON.stringify({ enc: 1, salt: b(salt), iv: b(iv), data: b(data) });
+}
+
 async function pool(list, n, fn) {
   const out = []; let i = 0;
   await Promise.all(Array.from({ length: n }, async () => { while (i < list.length) { const k = i++; out[k] = await fn(list[k]); } }));
@@ -151,21 +178,44 @@ const PREF_WORDS = [
   ['鳥取'],['島根','松江','出雲'],['岡山','倉敷'],['広島','福山'],['山口','下関'],['徳島'],['香川','高松'],['愛媛','松山'],['高知'],
   ['福岡','北九州','博多'],['佐賀'],['長崎','佐世保'],['熊本'],['大分'],['宮崎'],['鹿児島'],['沖縄','那覇'],
 ];
+const PREF_NAMES = ['北海道','青森県','岩手県','宮城県','秋田県','山形県','福島県','茨城県','栃木県','群馬県','埼玉県','千葉県','東京都','神奈川県',
+  '新潟県','富山県','石川県','福井県','山梨県','長野県','岐阜県','静岡県','愛知県','三重県','滋賀県','京都府','大阪府','兵庫県','奈良県','和歌山県',
+  '鳥取県','島根県','岡山県','広島県','山口県','徳島県','香川県','愛媛県','高知県','福岡県','佐賀県','長崎県','熊本県','大分県','宮崎県','鹿児島県','沖縄県'];
+// Google ニュースは「自分の個人的な利用」に限り表示可のため、合言葉で自分だけが読める時だけ使う
+async function googleLocal(name) {
+  const q = encodeURIComponent(`"${name}" when:3d`);
+  const xml = await get(`https://news.google.com/rss/search?q=${q}&hl=ja&gl=JP&ceid=JP:ja`);
+  const out = [];
+  for (const b of xml.slice(0, MAX_BYTES).match(/<item[\s>][\s\S]*?<\/item>/gi) || []) {
+    const src = strip(tag(b, ['source'])).slice(0, 60);
+    let t = strip(tag(b, ['title'])).slice(0, 300);
+    if (src && t.endsWith(' - ' + src)) t = t.slice(0, -(src.length + 3));
+    const l = strip(tag(b, ['link'])); const d = Date.parse(strip(tag(b, ['pubDate'])));
+    if (!t || !/^https?:\/\/[^\s"'<>]+$/.test(l) || l.length > 2000 || EXCLUDE.some(w => t.includes(w))) continue;
+    out.push({ t, l, s: src || 'Google ニュース', p: isNaN(d) ? null : new Date(d).toISOString() });
+  }
+  return out;
+}
 async function localNews(domestic) {
   await mkdir(`${OUT}/local`, { recursive: true });
   const pool2 = [...domestic];
+  const extra = {};
+  if (PRIVATE) await pool(PREF_NAMES.map((n, i) => [n, i]), 3, async ([n, i]) => {
+    try { extra[i] = await googleLocal(n); } catch (e) { extra[i] = []; }
+    await new Promise(r => setTimeout(r, 300));
+  });
   let total = 0;
   for (let i = 0; i < PREF_WORDS.length; i++) {
     const seen = new Set(), items = [];
-    for (const it of pool2) {
+    for (const it of [...pool2, ...(extra[i] || [])]) {
       const t = it.t.replace(/東京都/g, '東京');   // 「東京都」の中の「京都」を京都府と間違えないように
-      if (!PREF_WORDS[i].some(w => t.includes(w))) continue;
+      if (!(extra[i] || []).includes(it) && !PREF_WORDS[i].some(w => t.includes(w))) continue;
       const key = it.t.replace(/\s/g, ''); if (seen.has(key)) continue; seen.add(key);
       items.push({ t: it.t, l: it.l, s: it.s, p: it.p });
     }
     items.sort((a, b) => (b.p || '').localeCompare(a.p || ''));
     total += items.length;
-    await writeFile(`${OUT}/local/${i + 1}.json`, JSON.stringify({ updated: new Date().toISOString(), items: items.slice(0, 40) }));
+    await writeFile(`${OUT}/local/${i + 1}.json`, await enc({ updated: new Date().toISOString(), items: items.slice(0, 40) }));
   }
   return total;
 }
@@ -182,11 +232,12 @@ async function trains() {
 }
 
 await mkdir(OUT, { recursive: true });
-const [news, tech, w, tr] = await Promise.all([collect(DOMESTIC, false), collect(TECH, true), weather(), trains()]);
+const [news, tech, w, tr] = await Promise.all([collect(PRIVATE ? [...DOMESTIC, ...DOMESTIC_PRIVATE] : DOMESTIC, false), collect(TECH, true), weather(), trains()]);
+console.log(PRIVATE ? '合言葉あり：暗号化して公開' : '合言葉なし：公開してよい取得元だけを使用');
 const ln = await localNews(news.all);
 delete news.all; delete tech.all;
-await writeFile(`${OUT}/news.json`, JSON.stringify(news));
-await writeFile(`${OUT}/tech.json`, JSON.stringify(tech));
+await writeFile(`${OUT}/news.json`, await enc(news));
+await writeFile(`${OUT}/tech.json`, await enc(tech));
 await writeFile(`${OUT}/trains.json`, JSON.stringify(tr));
 console.log('国内', news.items.length, '件'); console.table(news.status);
 console.log('技術', tech.items.length, '件'); console.table(tech.status);
