@@ -13,7 +13,7 @@
 |---|---|---|
 | サイトの公開 | GitHub Pages（公開リポジトリ） | 0円 |
 | 30分ごとのニュース収集 | GitHub Actions（公開リポジトリは無料） | 0円 |
-| ニュース | NHK・Yahoo!ニュース・ITmedia・Impress Watch・Publickey の RSS | 0円 |
+| ニュース | Yahoo!ニュース・ITmedia・Impress Watch・Publickey の RSS | 0円 |
 | 天気・警報 | 気象庁の公開データ | 0円 |
 | 鉄道遅延 | 鉄道遅延情報のjson（レイルウェイズ研究所。現在つながらないため非表示） | 0円 |
 

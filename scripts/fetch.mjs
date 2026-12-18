@@ -8,11 +8,8 @@ const UA = 'Mozilla/5.0 (compatible; personal-news-reader/1.0)';
 
 // ---- 取得元 ----
 const DOMESTIC = [
-  { url: 'https://www.nhk.or.jp/rss/news/cat0.xml', src: 'NHK', cat: '主要' },
-  { url: 'https://www.nhk.or.jp/rss/news/cat1.xml', src: 'NHK', cat: '社会' },
-  { url: 'https://www.nhk.or.jp/rss/news/cat4.xml', src: 'NHK', cat: '政治' },
-  { url: 'https://www.nhk.or.jp/rss/news/cat5.xml', src: 'NHK', cat: '経済' },
-  { url: 'https://www.nhk.or.jp/rss/news/cat3.xml', src: 'NHK', cat: '科学・医療' },
+  { url: 'https://news.yahoo.co.jp/rss/topics/top-picks.xml', src: 'Yahoo!ニュース', cat: '主要' },
+  { url: 'https://news.yahoo.co.jp/rss/topics/local.xml', src: 'Yahoo!ニュース', cat: '地域' },
   { url: 'https://news.yahoo.co.jp/rss/topics/domestic.xml', src: 'Yahoo!ニュース', cat: '社会' },
   { url: 'https://news.yahoo.co.jp/rss/topics/business.xml', src: 'Yahoo!ニュース', cat: '経済' },
   { url: 'https://news.yahoo.co.jp/rss/topics/science.xml', src: 'Yahoo!ニュース', cat: '科学・医療' },
@@ -145,7 +142,7 @@ async function weather() {
 }
 
 // ---- 都道府県ごとの地域ニュース ----
-// 国内ニュース（NHK・Yahoo!ニュース）と Yahoo!ニュースの「地域」から、県名・主な市の名前が入った記事を選ぶ
+// 国内ニュース（Yahoo!ニュース）と「地域」から、県名・主な市の名前が入った記事を選ぶ
 const PREF_WORDS = [
   ['北海道','札幌','函館','旭川','釧路','帯広'],['青森','八戸','弘前'],['岩手','盛岡'],['宮城','仙台'],['秋田'],['山形'],['福島','郡山','いわき'],
   ['茨城','水戸','つくば'],['栃木','宇都宮'],['群馬','前橋','高崎'],['埼玉','さいたま','川口','川越'],['千葉','船橋','柏市','成田'],['東京','都内','都庁','八王子','町田'],['神奈川','横浜','川崎','相模原','横須賀'],
@@ -157,10 +154,6 @@ const PREF_WORDS = [
 async function localNews(domestic) {
   await mkdir(`${OUT}/local`, { recursive: true });
   const pool2 = [...domestic];
-  try {
-    for (const it of parseFeed(await get('https://news.yahoo.co.jp/rss/topics/local.xml')))
-      if (!EXCLUDE.some(w => it.t.includes(w))) pool2.push({ ...it, s: 'Yahoo!ニュース', c: '地域' });
-  } catch (e) { console.log('地域(Yahoo):', e.message); }
   let total = 0;
   for (let i = 0; i < PREF_WORDS.length; i++) {
     const seen = new Set(), items = [];
