@@ -273,7 +273,7 @@ async function renderLocal(){
     h += `<div class="card"><h2>${esc(name)}のニュース</h2>`;
     h += arr.length ? `<ol class="list" id="local-list">${shown.map(it => `<li class="${S.dim && readSet.has(it.l) ? 'read' : ''}"><a href="${esc(it.l)}"${tgt} data-url="${esc(it.l)}"><span class="t">${esc(it.t)}</span><span class="m"><span>${esc(it.s)}</span><span>${esc(ago(it.p))}</span></span></a></li>`).join('')}</ol>`
       + (arr.length > shown.length ? '<button class="more" id="local-more" type="button">もっと見る</button>' : '')
-      + `<p class="note mt">${esc(hm(ln.updated))} 時点・ここ3日の記事（Google ニュースより。芸能・スポーツは除外）</p>`
+      + `<p class="note mt">${esc(hm(ln.updated))} 時点・国内ニュースの中から、この県に関係する記事を表示しています（芸能・スポーツは除外）</p>`
       : '<p>この県のニュースはまだありません。少し待ってから「更新」を押してください。</p>';
     h += '</div>';
   }
@@ -348,7 +348,7 @@ function renderSettings(){
   $('s-accent').innerHTML = ACCENTS.map(([c, n]) => `<button type="button" data-c="${c}" aria-label="${n}" title="${n}" aria-pressed="${c === S.accent}"></button>`).join('');
   $('s-accent').querySelectorAll('button').forEach(b => { b.style.background = b.dataset.c; });
   $('s-refresh').value = S.refresh;
-  $('s-dim').checked = S.dim; $('s-summary').checked = S.summary; $('s-newtab').checked = S.newtab;
+  $('s-dim').checked = S.dim; $('s-newtab').checked = S.newtab;
   $('s-count').value = S.count;
   const box = (cats, key) => cats.map(c => `<label><input type="checkbox" data-k="${key}" value="${esc(c)}" ${S[key].includes(c) ? '' : 'checked'}>${esc(c)}</label>`).join('');
   $('s-cat-news').innerHTML = box(NEWS_CATS, 'hideNews');
@@ -363,7 +363,7 @@ $('s-size').addEventListener('change', () => toast('保存しました'));
 $('s-font').addEventListener('change', e => { S.font = e.target.value; changed('保存しました'); });
 $('s-accent').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; S.accent = b.dataset.c; renderSettings(); changed('保存しました'); });
 $('s-refresh').addEventListener('change', e => { S.refresh = +e.target.value; changed(S.refresh ? `${S.refresh}分ごとに自動更新します` : '自動更新をオフにしました'); });
-['dim','summary','newtab'].forEach(k => $('s-' + k).addEventListener('change', e => { S[k] = e.target.checked; changed('保存しました'); }));
+['dim','newtab'].forEach(k => $('s-' + k).addEventListener('change', e => { S[k] = e.target.checked; changed('保存しました'); }));
 $('s-count').addEventListener('change', e => { S.count = +e.target.value; changed('保存しました'); });
 ['s-cat-news','s-cat-tech'].forEach(id => $(id).addEventListener('change', e => {
   const i = e.target, k = i.dataset.k; S[k] = S[k].filter(c => c !== i.value); if(!i.checked) S[k].push(i.value); changed('保存しました');

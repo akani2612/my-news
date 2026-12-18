@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>マイニュース</title>
 <meta name="description" content="自分用のニュースサイト。国内ニュース、地域の天気と交通、技術ニュース。">
@@ -112,7 +113,6 @@
     <div class="card">
       <h2>ニュースの見やすさ</h2>
       <div class="row"><label for="s-dim">読んだ記事を薄く表示</label><input type="checkbox" id="s-dim" class="sw"></div>
-      <div class="row"><label for="s-summary">記事の要約を表示</label><input type="checkbox" id="s-summary" class="sw"></div>
       <div class="row"><label for="s-newtab">記事を新しいタブで開く</label><input type="checkbox" id="s-newtab" class="sw"></div>
       <div class="row"><label for="s-count">一度に表示する件数</label>
         <select id="s-count"><option>10</option><option>20</option><option>30</option><option>50</option><option>100</option></select>
@@ -137,7 +137,7 @@
       <p class="note" id="s-reset-ask" hidden>本当に戻しますか？ <button type="button" class="ghost danger" id="s-reset-yes">戻す</button> <button type="button" class="ghost" id="s-reset-no">やめる</button></p>
     </div>
 
-    <p class="credit">出典：NHK、Yahoo!ニュース、ITmedia、Impress Watch、Publickey の各RSS／天気・警報は気象庁／鉄道遅延は「鉄道遅延情報のjson」（レイルウェイズ研究所）。記事の著作権は各配信元にあります。</p>
+    <p class="credit">見出しとリンクの出典：NHK、Yahoo!ニュース、ITmedia、Impress Watch、Publickey の各RSS。天気・警報は気象庁。記事の本文や著作権は各配信元にあり、このサイトは見出しと配信元へのリンクだけを表示する個人用のページです。</p>
   </section>
 </main>
 

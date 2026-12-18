@@ -85,7 +85,6 @@ function parseFeed(xml) {
     return {
       t: strip(tag(b, ['title'])).slice(0, 300),
       l: link,
-      d: strip(tag(b, ['description', 'summary', 'content'])).slice(0, 140),
       p: isNaN(t) ? null : new Date(t).toISOString(),
     };
   }).filter(x => x.t && /^https?:\/\/[^\s"'<>]+$/.test(x.l) && x.l.length < 2000);
@@ -110,8 +109,8 @@ async function collect(feeds, isTech) {
       seen.set(key, { ...it, s: f.src, c: cat });
     }
   });
-  const items = [...seen.values()].sort((a, b) => (b.p || '').localeCompare(a.p || '')).slice(0, 300);
-  return { updated: new Date().toISOString(), items, status };
+  const all = [...seen.values()].sort((a, b) => (b.p || '').localeCompare(a.p || ''));
+  return { updated: new Date().toISOString(), items: all.slice(0, 300), status, all };
 }
 
 async function pool(list, n, fn) {
@@ -145,40 +144,37 @@ async function weather() {
   return ok;
 }
 
-// ---- 都道府県ごとの地域ニュース（Google ニュースの検索RSS、無料） ----
-const PREF_NAMES = ['北海道','青森県','岩手県','宮城県','秋田県','山形県','福島県','茨城県','栃木県','群馬県','埼玉県','千葉県','東京都','神奈川県',
-  '新潟県','富山県','石川県','福井県','山梨県','長野県','岐阜県','静岡県','愛知県','三重県','滋賀県','京都府','大阪府','兵庫県','奈良県','和歌山県',
-  '鳥取県','島根県','岡山県','広島県','山口県','徳島県','香川県','愛媛県','高知県','福岡県','佐賀県','長崎県','熊本県','大分県','宮崎県','鹿児島県','沖縄県'];
-async function localNews() {
+// ---- 都道府県ごとの地域ニュース ----
+// 国内ニュース（NHK・Yahoo!ニュース）と Yahoo!ニュースの「地域」から、県名・主な市の名前が入った記事を選ぶ
+const PREF_WORDS = [
+  ['北海道','札幌','函館','旭川','釧路','帯広'],['青森','八戸','弘前'],['岩手','盛岡'],['宮城','仙台'],['秋田'],['山形'],['福島','郡山','いわき'],
+  ['茨城','水戸','つくば'],['栃木','宇都宮'],['群馬','前橋','高崎'],['埼玉','さいたま','川口','川越'],['千葉','船橋','柏市','成田'],['東京','都内','都庁','八王子','町田'],['神奈川','横浜','川崎','相模原','横須賀'],
+  ['新潟'],['富山'],['石川県','金沢','能登'],['福井'],['山梨','甲府'],['長野','松本'],['岐阜'],['静岡','浜松'],['愛知','名古屋','豊田'],['三重','四日市','津市'],
+  ['滋賀','大津'],['京都府','京都市'],['大阪','堺市'],['兵庫','神戸','姫路','尼崎'],['奈良'],['和歌山'],
+  ['鳥取'],['島根','松江','出雲'],['岡山','倉敷'],['広島','福山'],['山口','下関'],['徳島'],['香川','高松'],['愛媛','松山'],['高知'],
+  ['福岡','北九州','博多'],['佐賀'],['長崎','佐世保'],['熊本'],['大分'],['宮崎'],['鹿児島'],['沖縄','那覇'],
+];
+async function localNews(domestic) {
   await mkdir(`${OUT}/local`, { recursive: true });
-  let ok = 0;
-  await pool(PREF_NAMES.map((n, i) => [n, i + 1]), 3, async ([name, no]) => {
-    const q = encodeURIComponent(`"${name}" when:3d`);
-    const url = `https://news.google.com/rss/search?q=${q}&hl=ja&gl=JP&ceid=JP:ja`;
-    let items = [];
-    try {
-      const xml = await get(url);
-      const blocks = xml.slice(0, MAX_BYTES).match(/<item[\s>][\s\S]*?<\/item>/gi) || [];
-      const seen = new Set();
-      for (const b of blocks) {
-        const src = strip(tag(b, ['source'])).slice(0, 60);
-        let t = strip(tag(b, ['title'])).slice(0, 300);
-        if (src && t.endsWith(' - ' + src)) t = t.slice(0, -(src.length + 3));
-        const l = strip(tag(b, ['link']));
-        const d = Date.parse(strip(tag(b, ['pubDate'])));
-        if (!t || !/^https?:\/\/[^\s"'<>]+$/.test(l) || l.length > 2000) continue;
-        if (EXCLUDE.some(w => t.includes(w))) continue;
-        const key = t.replace(/\s/g, ''); if (seen.has(key)) continue; seen.add(key);
-        items.push({ t, l, s: src || 'Google ニュース', p: isNaN(d) ? null : new Date(d).toISOString() });
-      }
-      items.sort((a, b) => (b.p || '').localeCompare(a.p || ''));
-      items = items.slice(0, 40);
-      ok++;
-    } catch (e) { /* 取得できない県は空のまま */ }
-    await writeFile(`${OUT}/local/${no}.json`, JSON.stringify({ updated: new Date().toISOString(), items }));
-    await new Promise(r => setTimeout(r, 300));
-  });
-  return ok;
+  const pool2 = [...domestic];
+  try {
+    for (const it of parseFeed(await get('https://news.yahoo.co.jp/rss/topics/local.xml')))
+      if (!EXCLUDE.some(w => it.t.includes(w))) pool2.push({ ...it, s: 'Yahoo!ニュース', c: '地域' });
+  } catch (e) { console.log('地域(Yahoo):', e.message); }
+  let total = 0;
+  for (let i = 0; i < PREF_WORDS.length; i++) {
+    const seen = new Set(), items = [];
+    for (const it of pool2) {
+      const t = it.t.replace(/東京都/g, '東京');   // 「東京都」の中の「京都」を京都府と間違えないように
+      if (!PREF_WORDS[i].some(w => t.includes(w))) continue;
+      const key = it.t.replace(/\s/g, ''); if (seen.has(key)) continue; seen.add(key);
+      items.push({ t: it.t, l: it.l, s: it.s, p: it.p });
+    }
+    items.sort((a, b) => (b.p || '').localeCompare(a.p || ''));
+    total += items.length;
+    await writeFile(`${OUT}/local/${i + 1}.json`, JSON.stringify({ updated: new Date().toISOString(), items: items.slice(0, 40) }));
+  }
+  return total;
 }
 
 async function trains() {
@@ -193,12 +189,14 @@ async function trains() {
 }
 
 await mkdir(OUT, { recursive: true });
-const [news, tech, w, tr, ln] = await Promise.all([collect(DOMESTIC, false), collect(TECH, true), weather(), trains(), localNews()]);
+const [news, tech, w, tr] = await Promise.all([collect(DOMESTIC, false), collect(TECH, true), weather(), trains()]);
+const ln = await localNews(news.all);
+delete news.all; delete tech.all;
 await writeFile(`${OUT}/news.json`, JSON.stringify(news));
 await writeFile(`${OUT}/tech.json`, JSON.stringify(tech));
 await writeFile(`${OUT}/trains.json`, JSON.stringify(tr));
 console.log('国内', news.items.length, '件'); console.table(news.status);
 console.log('技術', tech.items.length, '件'); console.table(tech.status);
 console.log('天気', w, '/', PREFS.length, '県');
-console.log('地域ニュース', ln, '/ 47 県');
+console.log('地域ニュース 合計', ln, '件');
 console.log('鉄道遅延', tr.ok ? tr.items.length + '件' : '取得失敗 ' + tr.err);
