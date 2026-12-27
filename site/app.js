@@ -45,7 +45,9 @@ const WARN = {'02':'暴風雪警報','03':'大雨警報','04':'洪水警報','05
 const NEWS_CATS = ['主要','社会','政治','経済','科学・医療','地域'];
 const TECH_CATS = ['AI','スマホ','PC','IT・ネット'];
 const ACCENTS = [['#1f4e9c','藍'],['#c0392b','朱'],['#1e7a55','緑'],['#6b4fa0','紫'],['#c46a12','橙'],['#0f7c8c','青緑'],['#333a40','墨']];
-const DEFAULTS = {theme:'auto',size:16,font:'sans',accent:'#1f4e9c',refresh:15,dim:true,summary:true,newtab:true,count:20,hideNews:[],hideTech:[],mute:''};
+const TABS = ['news','local','events','tech','settings'];
+const START_TABS = TABS.filter(t => t !== 'settings');
+const DEFAULTS = {start:'news',theme:'auto',size:16,font:'sans',accent:'#1f4e9c',refresh:15,dim:true,summary:true,newtab:true,count:20,hideNews:[],hideTech:[],mute:''};
 const WD = '日月火水木金土';
 
 // ===== 保存まわり =====
@@ -56,6 +58,7 @@ function clean(o){
   const num = (v, lo, hi, d) => Number.isInteger(v) && v >= lo && v <= hi ? v : d;
   const arr = (v, list) => Array.isArray(v) ? v.filter(x => list.includes(x)) : [];
   return {
+    start: pick(o.start, START_TABS, DEFAULTS.start),
     theme: pick(o.theme, ['auto','light','dark'], DEFAULTS.theme),
     size: num(o.size, 13, 24, DEFAULTS.size),
     font: pick(o.font, ['sans','ud','round','serif'], DEFAULTS.font),
@@ -471,6 +474,7 @@ function renderSettings(){
   $('s-font').value = S.font;
   $('s-accent').innerHTML = ACCENTS.map(([c, n]) => `<button type="button" data-c="${c}" aria-label="${n}" title="${n}" aria-pressed="${c === S.accent}"></button>`).join('');
   $('s-accent').querySelectorAll('button').forEach(b => { b.style.background = b.dataset.c; });
+  $('s-start').value = S.start;
   $('s-refresh').value = S.refresh;
   $('s-dim').checked = S.dim; $('s-newtab').checked = S.newtab;
   $('s-count').value = S.count;
@@ -486,6 +490,7 @@ $('s-size').addEventListener('input', e => { S.size = +e.target.value; $('s-size
 $('s-size').addEventListener('change', () => toast('保存しました'));
 $('s-font').addEventListener('change', e => { S.font = e.target.value; changed('保存しました'); });
 $('s-accent').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; S.accent = b.dataset.c; renderSettings(); changed('保存しました'); });
+$('s-start').addEventListener('change', e => { S.start = e.target.value; changed('保存しました。次に開いたときから使います'); });
 $('s-refresh').addEventListener('change', e => { S.refresh = +e.target.value; changed(S.refresh ? `${S.refresh}分ごとに自動更新します` : '自動更新をオフにしました'); });
 ['dim','newtab'].forEach(k => $('s-' + k).addEventListener('change', e => { S[k] = e.target.checked; changed('保存しました'); }));
 $('s-count').addEventListener('change', e => { S.count = +e.target.value; changed('保存しました'); });
@@ -499,9 +504,20 @@ $('s-reset-no').addEventListener('click', () => { $('s-reset-ask').hidden = true
 $('s-reset-yes').addEventListener('click', () => { S = clean({}); $('s-reset-ask').hidden = true; renderSettings(); changed('初期設定に戻しました'); });
 
 // ===== タブ切り替え =====
-const TABS = ['news','local','events','tech','settings'];
+// サイトを開いたときは、設定で選んだタブから始める。ホーム画面のアイコンやブックマークのURLには
+// 追加したときのタブ（#news など）が残るため、それよりも設定を優先する。
+// 再読み込みや、記事から「戻る」で帰ってきたときは、見ていたタブのままにする
+function openStartTab(){
+  const q = new URLSearchParams(location.search), asked = q.get('tab'), hash = location.hash.slice(1);
+  const nav = performance.getEntriesByType('navigation')[0];
+  const stay = nav && nav.type !== 'navigate' && TABS.includes(hash);
+  // ?tab= は「Safariで開く」で同じタブを開くための目印。アイコンに残らないよう、使ったら消す
+  const tab = TABS.includes(asked) ? asked : stay ? hash : S.start;
+  q.delete('tab');
+  history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + '#' + tab);
+}
 function route(){
-  const tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'news';
+  const tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : S.start;
   TABS.forEach(t => { $('v-' + t).hidden = t !== tab; });
   document.querySelectorAll('.tabrow a').forEach(a => { if(a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   if(tab === 'local') renderLocal().then(renderToday);
@@ -541,7 +557,7 @@ function carryUrl(){
 // 画面上の「Safariで開く」：ホーム画面のアイコンから開いていても、Safariで同じページを開く
 function updateSafariLink(){
   const el = $('open-safari'); if(!el) return;
-  const url = new URL(carryUrl(), location.href); url.hash = location.hash || '#news';
+  const url = new URL(carryUrl(), location.href); url.hash = location.hash || '#news'; url.searchParams.set('tab', url.hash.slice(1));
   if(isIOS){ el.href = 'x-safari-' + url.href; el.removeAttribute('target'); el.textContent = 'Safariで開く'; }
   else { el.href = url.href; el.target = '_blank'; el.textContent = 'ブラウザで開く'; }
 }
@@ -552,5 +568,5 @@ $('open-safari').addEventListener('touchstart', updateSafariLink, {passive:true}
 try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){}
 
 // ===== 開始 =====
-applyLook(); prefSelect(); renderSettings(); updateSafariLink(); renderToday(); route(); setupTimer(); refreshAll();
+applyLook(); prefSelect(); renderSettings(); updateSafariLink(); renderToday(); openStartTab(); route(); setupTimer(); refreshAll();
 }
