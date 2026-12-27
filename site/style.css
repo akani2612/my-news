@@ -99,6 +99,35 @@ select,input[type=text],input[type=password],textarea{background:var(--paper);bo
 .links a small{display:block;font-weight:400;color:var(--sub);font-size:.8rem}
 details summary{cursor:pointer;color:var(--sub);font-size:.9rem;padding:6px 0}
 
+/* イベント */
+.ev-top{display:flex;align-items:center;gap:18px;margin:6px 0 18px}
+.ev-top h1{margin-bottom:6px}
+.ev-cal{flex:none;width:7.5rem;text-align:center;background:var(--paper);border:1px solid var(--line);border-top:8px solid var(--accent);border-radius:8px;padding:8px 4px;font-size:.8rem;font-weight:700}
+.ev-cal span{display:block}
+.ev-cal b{display:block;font-size:3.4rem;line-height:1.1;font-weight:800}
+.ev-cal.sun b,.ev-cal.sun span:last-child{color:var(--warn)}
+.ev-cal.sat b,.ev-cal.sat span:last-child{color:#2a7ad1}
+.ev-prefs{display:grid;grid-template-columns:repeat(auto-fill,minmax(5.2rem,1fr));gap:8px;margin-bottom:12px}
+.ev-prefs button{border:1px solid var(--line);background:var(--paper);border-radius:10px;min-height:48px;padding:4px 2px;font-weight:700;font-size:.95rem;cursor:pointer}
+.ev-prefs small{display:block;font-weight:400;font-size:.75rem;opacity:.8}
+.ev-prefs button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.ev-links a{background:var(--paper)}
+.ev-title{margin:22px 0 4px;font-size:1.25rem}
+.ev-night{margin-top:6px}
+#ev-chips{margin-top:8px}
+.ev-list{list-style:none;margin:0 0 18px;padding:0;border-top:2px solid var(--ink)}
+.ev-list li{border-bottom:1px solid var(--line);padding:12px 2px}
+.ev-list a{display:block;font-weight:700;font-size:1.05rem;line-height:1.45;text-decoration:none}
+.ev-list a:hover{text-decoration:underline}
+.ev-list p{margin:3px 0 0;font-size:.9rem;color:var(--sub)}
+.ev-when{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:6px;font-size:.85rem}
+.ev-when b{background:#c62828;color:#fff;border-radius:4px;padding:1px 7px}
+.ev-when b.soon{background:var(--ink);color:var(--bg)}
+.ev-kind{margin-left:auto;color:var(--sub)}
+.ev-kind::before{content:"";display:inline-block;width:.6em;height:.6em;border-radius:50%;margin-right:5px;background:#8a7f76}
+.k-i .ev-kind::before{background:#e3a21a}.k-x .ev-kind::before{background:#c8321c}.k-a .ev-kind::before{background:#2a7ad1}
+.k-f .ev-kind::before{background:#3e9a5c}.k-k .ev-kind::before{background:#9a6b3a}.k-j .ev-kind::before{background:#8a4fb8}
+
 /* 設定 */
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}
 .card h2+.row{border-top:0}
@@ -126,5 +155,5 @@ textarea{width:100%;resize:vertical}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:.9rem;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.show{opacity:1}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-@media (max-width:520px){h1{font-size:1.3rem}.today{display:none}}
+@media (max-width:520px){.tabrow a{flex:1 0 auto;padding:10px 2px;font-size:min(1rem,17px);white-space:nowrap}h1{font-size:1.3rem}.today{display:none}}
 .lock .row input{flex:1 1 200px}

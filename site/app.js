@@ -83,6 +83,7 @@ const carry = (() => { try{
 if(carry){
   if(store.get('settings', null) == null && carry.s) store.set('settings', clean(carry.s));
   if(store.get('pref', null) == null && Number.isInteger(carry.p) && carry.p >= 1 && carry.p <= 47) store.set('pref', carry.p);
+  if(store.get('evpref', null) == null && typeof carry.e === 'string') store.set('evpref', carry.e.slice(0, 10));
 }
 let S = clean(store.get('settings', {}));
 let readSet = new Set((a => Array.isArray(a) ? a.filter(x => typeof x === 'string') : [])(store.get('read', [])));
@@ -342,6 +343,96 @@ async function renderLocal(){
   const ll = $('local-list'); if(ll) ll.addEventListener('click', e => { const x = e.target.closest('a[data-url]'); if(x){ markRead(x.dataset.url); setTimeout(() => x.parentElement.classList.toggle('read', S.dim), 300); } });
 }
 
+// ===== イベント（九州・山口・沖縄） =====
+// [県名, ウォーカープラスの地域コード]
+const EV_PREFS = [['福岡県','ar1040'],['佐賀県','ar1041'],['長崎県','ar1042'],['熊本県','ar1043'],['大分県','ar1044'],['宮崎県','ar1045'],['鹿児島県','ar1046'],['沖縄県','ar1047'],['山口県','ar0835']];
+const EV_KINDS = {i:'イルミネーション',x:'クリスマスマーケット',a:'展覧会・体験',f:'グルメ',o:'お祭り・そのほか'};
+const ANTQ_KINDS = {k:'骨董・アンティーク',j:'宝石・鉱物'};
+const EV_CODES = Object.fromEntries(EV_PREFS);
+let evData = null, evErr = false, evCat = '';
+// 選んだ県。まだ選んでいなければ、地域タブの県（9県のどれかのとき）か福岡県
+function evPref(){
+  const v = store.get('evpref', null);
+  if(v === 'all' || v === 'antq' || Object.hasOwn(EV_CODES, v)) return v;
+  const mine = pref && PREFS[pref - 1][0];
+  return Object.hasOwn(EV_CODES, mine) ? mine : '福岡県';
+}
+// 日本時間の今日（YYYY-MM-DD）と時刻
+function nowJ(){
+  const n = new Date(Date.now() + 9 * 3600e3);
+  return {day:n.toISOString().slice(0, 10), hour:n.getUTCHours(), wd:n.getUTCDay()};
+}
+const dayNum = d => Date.parse(d + 'T00:00:00Z') / 864e5;
+async function refreshEvents(){
+  try{ const d = await load('data/events.json'); if(!Array.isArray(d.events) || !Array.isArray(d.antiques)) throw new Error('format'); evData = d; evErr = false; }
+  catch(e){ evErr = true; }
+  renderEvents();
+}
+function renderEvents(){
+  const {day:today, hour, wd} = nowJ(), tN = dayNum(today), year = today.slice(0, 4);
+  const fmt = d => `${d.slice(0, 4) !== year ? +d.slice(0, 4) + '年' : ''}${+d.slice(5, 7)}月${+d.slice(8)}日`;
+  $('ev-cal').className = 'ev-cal' + (wd === 0 ? ' sun' : wd === 6 ? ' sat' : '');
+  $('ev-cal').innerHTML = `<span>${+year}年${+today.slice(5, 7)}月</span><b>${+today.slice(8)}</b><span>${WD[wd]}曜日</span>`;
+  const ready = !!evData;
+  ['ev-prefs','ev-links','ev-title','ev-note','ev-chips','ev-list','ev-credit'].forEach(id => { $(id).hidden = !ready; });
+  if(!ready){
+    $('ev-night').hidden = true;
+    $('ev-meta').textContent = !evErr ? '読み込み中…' : locked ? '上で合言葉を入力すると表示されます。' : 'イベントを読み込めませんでした。少し待ってから「更新」を押してください。';
+    return;
+  }
+  const sel = evPref(), antq = sel === 'antq', night = hour >= 16 || hour < 2;
+  const open = x => (!x.s || x.s <= today) && x.e >= today && (!x.d || x.d.includes(today));
+  const todays = evData.events.filter(open);
+  // 骨董・宝石は、これから先の予定を次の開催日が近い順に
+  const next = x => x.d ? x.d.find(d => d >= today) : x.e < today ? undefined : x.s > today ? x.s : today;
+  const coming = evData.antiques.map(x => ({...x, nx:next(x)})).filter(x => x.nx).sort((a, b) => a.nx.localeCompare(b.nx));
+
+  const when = antq ? evData.adate : evData.date;
+  $('ev-meta').textContent = when ? `${fmt(when)}に集めた情報` : '';
+  const btns = [...EV_PREFS.map(([n]) => [n, n.replace(/県$/, ''), todays.filter(x => x.p === n).length]), ['all', '9県すべて', todays.length], ['antq', '骨董・宝石', coming.length]];
+  $('ev-prefs').innerHTML = btns.map(([v, l, n]) => `<button type="button" data-p="${esc(v)}" aria-pressed="${v === sel}">${esc(l)}<small>${v === 'antq' ? '全国' : ''}${n}件</small></button>`).join('');
+
+  const area = sel === 'all' ? '九州・沖縄' : sel, md4 = today.slice(5).replace('-', '');
+  const links = antq ? [['全国の骨董市・蚤の市をもっと見る', 'ふむふむJP', 'https://fmfm.jp/event/antique']]
+    : [[`${area}の今日のイベントをすべて見る`, 'ウォーカープラス', `https://www.walkerplus.com/event_list/today/${sel === 'all' ? 'ar1000' : EV_CODES[sel]}/`],
+       ['今夜見られるイルミネーション', 'ウォーカープラス（全国）', `https://illumi.walkerplus.com/calendar/${md4}/`]];
+  $('ev-links').innerHTML = links.map(l => `<a href="${esc(l[2])}" target="_blank" rel="noopener noreferrer">${esc(l[0])}<small>${esc(l[1])}</small></a>`).join('');
+
+  // 今日始まるもの → 7日以内に終わるもの → そのほか。夜は明かりのイベントを先に
+  const rank = x => (x.s === today ? 0 : dayNum(x.e) - tN <= 7 ? 1 : 2) + (night && x.k !== 'i' && x.k !== 'x' ? 3 : 0);
+  const list = antq ? coming : todays.filter(x => sel === 'all' || x.p === sel).sort((a, b) =>
+    rank(a) - rank(b) || (sel === 'all' ? (b.p === '福岡県') - (a.p === '福岡県') : 0) || a.e.localeCompare(b.e));
+  const kinds = antq ? {...ANTQ_KINDS, q:'九州・山口・沖縄'} : EV_KINDS;
+  const inCat = (x, k) => k === 'q' ? Object.hasOwn(EV_CODES, x.p) : x.k === k;
+  const cats = Object.keys(kinds).map(k => [k, kinds[k], list.filter(x => inCat(x, k)).length]).filter(c => c[2]);
+  if(!cats.some(c => c[0] === evCat)) evCat = '';
+  $('ev-chips').innerHTML = [['', 'すべて', list.length], ...cats].map(([k, l, n]) => `<button type="button" data-k="${k}" aria-pressed="${k === evCat}">${esc(l)} ${n}</button>`).join('');
+
+  $('ev-title').textContent = antq ? '全国の骨董・アンティーク・宝石の販売イベント' : `${sel === 'all' ? '九州・山口・沖縄' : sel}のピックアップ`;
+  $('ev-note').textContent = !list.length ? '' : antq ? `今日から先の予定 ${list.length}件。近い順です。` : `今日開いているもの ${list.length}件。今日から始まるものと、もうすぐ終わるものが上です。`;
+  $('ev-night').hidden = antq || !night || !list.some(x => x.k === 'i' || x.k === 'x');
+
+  const badge = x => {
+    if(antq){ const n = dayNum(x.nx) - tN; return n === 0 ? ['今日開催'] : n <= 7 ? [`${n}日後`, 1] : null; }
+    if(x.s === today && x.e === today) return ['今日だけ'];
+    if(x.d) return ['今日開催'];
+    if(x.s === today) return ['今日から'];
+    if(x.e === today) return ['今日まで'];
+    const n = dayNum(x.e) - tN; return n <= 7 ? [`あと${n}日`, 1] : null;
+  };
+  const period = x => x.d ? '開催日 ' + x.d.filter(d => d >= today).map(fmt).join('・') : x.s === x.e ? fmt(x.s) : `${x.s ? fmt(x.s) : ''}〜${fmt(x.e)}`;
+  const tgt = S.newtab ? ' target="_blank" rel="noopener noreferrer"' : ' rel="noreferrer"';
+  const shown = evCat ? list.filter(x => inCat(x, evCat)) : list;
+  $('ev-list').innerHTML = shown.map(x => {
+    const url = safeUrl(x.u), b = badge(x); if(!url) return '';
+    return `<li class="k-${esc(x.k)}"><a href="${esc(url)}"${tgt}>${esc(x.n)}</a>`
+      + `<p>${antq || sel === 'all' ? esc(x.p) + ' ' : ''}${esc(x.c)}・${esc(x.v)}</p>`
+      + `<div class="ev-when">${b ? `<b class="${b[1] ? 'soon' : ''}">${b[0]}</b>` : ''}<span>${esc(period(x))}${x.t ? '　' + esc(x.t) : ''}</span><span class="ev-kind">${esc(EV_KINDS[x.k] || ANTQ_KINDS[x.k])}</span></div></li>`;
+  }).join('') || `<li class="empty">${antq ? '今日から先の予定' : 'この県のピックアップ'}は、いまはありません。上のリンクから探せます。</li>`;
+}
+$('ev-prefs').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; store.set('evpref', b.dataset.p); evCat = ''; renderEvents(); });
+$('ev-chips').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; evCat = b.dataset.k; renderEvents(); });
+
 // ヘッダーに今日の日付と保存した県の天気
 function renderToday(){
   const n = new Date(); let t = `${n.getMonth()+1}月${n.getDate()}日(${WD[n.getDay()]})`;
@@ -370,6 +461,7 @@ const TIPS = [
     '設定・既読・選んだ県は、使っている端末のブラウザに保存されます。スマホとPCでは別々に設定してください。',
     'ブラウザの履歴やサイトデータを消すと、設定も最初の状態に戻ります。',
     'iPhoneでは、Safariとホーム画面のアイコンで保存場所が別になります。画面上の「Safariで開く」を押すと、今の設定と県のままSafariで開けます。',
+    'イベントタブで選んだ県も保存されます。地域タブの県とは別に選べます。',
     'ニュースは約30分ごとに自動で集め直しています（GitHubの混雑で少し遅れることがあります）。',
   ]],
 ];
@@ -388,7 +480,7 @@ function renderSettings(){
   $('s-mute').value = S.mute;
   $('tips').innerHTML = '<div class="tips">' + TIPS.map(([h, l]) => `<h3>${h}</h3><ul>${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`).join('') + '</div>';
 }
-function changed(msg){ saveS(); applyLook(); newsFeed.reset(); techFeed.reset(); newsFeed.render(); techFeed.render(); setupTimer(); if(msg) toast(msg); }
+function changed(msg){ saveS(); applyLook(); newsFeed.reset(); techFeed.reset(); newsFeed.render(); techFeed.render(); renderEvents(); setupTimer(); if(msg) toast(msg); }
 $('s-theme').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; S.theme = b.dataset.v; renderSettings(); changed('保存しました'); });
 $('s-size').addEventListener('input', e => { S.size = +e.target.value; $('s-size-v').textContent = S.size + 'px'; changed(); });
 $('s-size').addEventListener('change', () => toast('保存しました'));
@@ -407,12 +499,13 @@ $('s-reset-no').addEventListener('click', () => { $('s-reset-ask').hidden = true
 $('s-reset-yes').addEventListener('click', () => { S = clean({}); $('s-reset-ask').hidden = true; renderSettings(); changed('初期設定に戻しました'); });
 
 // ===== タブ切り替え =====
-const TABS = ['news','local','tech','settings'];
+const TABS = ['news','local','events','tech','settings'];
 function route(){
   const tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'news';
   TABS.forEach(t => { $('v-' + t).hidden = t !== tab; });
   document.querySelectorAll('.tabrow a').forEach(a => { if(a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   if(tab === 'local') renderLocal().then(renderToday);
+  if(tab === 'events') renderEvents();
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
@@ -422,7 +515,7 @@ $('pref').addEventListener('change', e => { localAll = false; pref = +e.target.v
 let lastLoad = 0, timer = null;
 async function refreshAll(){
   lastLoad = Date.now();
-  const tasks = [newsFeed.refresh(), techFeed.refresh()];
+  const tasks = [newsFeed.refresh(), techFeed.refresh(), refreshEvents()];
   if(pref) tasks.push(load(`data/weather/${PREFS[pref-1][1]}.json`).then(d => { wxCache[PREFS[pref-1][1]] = d; }).catch(() => {}));
   await Promise.all(tasks);
   renderToday();
@@ -441,7 +534,7 @@ const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platfor
 let installEvt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
 function carryUrl(){
-  const json = JSON.stringify({s:S, p:pref});
+  const json = JSON.stringify({s:S, p:pref, e:store.get('evpref', undefined)});
   const bytes = new TextEncoder().encode(json); let bin = ''; bytes.forEach(b => { bin += String.fromCharCode(b); });
   return location.pathname + '?c=' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') + '#news';
 }

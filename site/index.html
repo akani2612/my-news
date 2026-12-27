@@ -30,6 +30,7 @@
     <div class="wrap tabrow">
       <a href="#news" data-tab="news">国内</a>
       <a href="#local" data-tab="local">地域</a>
+      <a href="#events" data-tab="events">イベント</a>
       <a href="#tech" data-tab="tech">技術</a>
       <a href="#settings" data-tab="settings">設定</a>
     </div>
@@ -63,6 +64,25 @@
       </label>
     </div>
     <div id="local-body"></div>
+  </section>
+
+  <!-- イベント（九州・山口・沖縄） -->
+  <section id="v-events" class="view" hidden>
+    <div class="ev-top">
+      <div class="ev-cal" id="ev-cal"></div>
+      <div>
+        <h1>九州・山口・沖縄<br>今日のイベント</h1>
+        <p class="meta" id="ev-meta">読み込み中…</p>
+      </div>
+    </div>
+    <div class="ev-prefs" id="ev-prefs" role="group" aria-label="県をえらぶ"></div>
+    <div class="links ev-links" id="ev-links"></div>
+    <h2 id="ev-title" class="ev-title"></h2>
+    <p class="note" id="ev-note"></p>
+    <p class="note ev-night" id="ev-night" hidden>夕方からは、夜に楽しめるイルミネーションとクリスマスマーケットを上に出しています。</p>
+    <div class="chips" id="ev-chips" role="group" aria-label="種類で絞り込む"></div>
+    <ul class="ev-list" id="ev-list"></ul>
+    <p class="credit" id="ev-credit" hidden>イベントの出典：ウォーカープラス（ウォーカープラスのウェブサイトへリンクしています）。骨董・宝石の予定は、各主催者やイベント情報サイトの掲載から集めました。営業時間・休みの日・中止の情報は、出かける前に各ページで確かめてください。</p>
   </section>
 
   <!-- タブ2：技術情報 -->

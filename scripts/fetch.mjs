@@ -2,6 +2,7 @@
 // GitHub Actions から30分ごとに実行されます（追加ライブラリ不要、Node 20以上）
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { webcrypto as wc, randomBytes } from 'node:crypto';
+import { publicKeyOf, unseal, cleanEvents } from './events.mjs';
 
 // 合言葉（GitHub の Secrets に NEWS_KEY として登録）がある時だけ、
 // 「個人の私的利用のみ可」の取得元も使い、ニュースのデータを暗号化して自分だけが読めるようにする
@@ -230,6 +231,18 @@ async function trains() {
   }
 }
 
+// ---- イベント（九州・山口・沖縄） ----
+// 私的利用に限って使える情報のため、合言葉があるときだけ公開する
+async function events() {
+  if (!PRIVATE) return '合言葉がないため公開しません';
+  console.log('イベント用の公開鍵', publicKeyOf(KEY));
+  try {
+    const data = cleanEvents(unseal(JSON.parse(await readFile(new URL('../events/sealed.json', import.meta.url), 'utf8')), KEY));
+    await writeFile(`${OUT}/events.json`, await enc(data));
+    return `${data.events.length}件（${data.date} 時点）、骨董・宝石 ${data.antiques.length}件`;
+  } catch (e) { return '読み込み失敗 ' + (e.code || e.message); }
+}
+
 await mkdir(OUT, { recursive: true });
 const [news, tech, w, tr] = await Promise.all([collect(PRIVATE ? [...DOMESTIC, ...DOMESTIC_PRIVATE] : DOMESTIC, false), collect(TECH, true), weather(), trains()]);
 console.log(PRIVATE ? '合言葉あり：暗号化して公開' : '合言葉なし：公開してよい取得元だけを使用');
@@ -243,3 +256,4 @@ console.log('技術', tech.items.length, '件'); console.table(tech.status);
 console.log('天気', w, '/', PREFS.length, '県');
 console.log('地域ニュース 合計', ln, '件');
 console.log('鉄道遅延', tr.ok ? tr.items.length + '件' : '取得失敗 ' + tr.err);
+console.log('イベント', await events());
