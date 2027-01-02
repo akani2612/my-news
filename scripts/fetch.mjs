@@ -3,6 +3,7 @@
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { webcrypto as wc, randomBytes } from 'node:crypto';
 import { publicKeyOf, unseal, cleanEvents } from './events.mjs';
+import { EXCLUDE_FEEDS, makeFilter } from './filter.mjs';
 
 // 合言葉（GitHub の Secrets に NEWS_KEY として登録）がある時だけ、
 // 「個人の私的利用のみ可」の取得元も使い、ニュースのデータを暗号化して自分だけが読めるようにする
@@ -43,14 +44,6 @@ const TECH = [
   { url: 'https://news.yahoo.co.jp/rss/topics/it.xml', src: 'Yahoo!ニュース', cat: 'IT・ネット' },
 ];
 const AI_WORDS = /(生成AI|AI|人工知能|ChatGPT|OpenAI|LLM|Gemini|Claude|Copilot|機械学習|ディープラーニング)/;
-
-// 芸能・スポーツを除くためのキーワード（サイトの設定画面でも追加できます）
-const EXCLUDE = [
-  'プロ野球','野球','大リーグ','MLB','メジャーリーグ','甲子園','サッカー','Jリーグ','W杯','ワールドカップ','なでしこ',
-  '大相撲','横綱','大関','力士','ゴルフ','テニス','駅伝','マラソン','フィギュア','五輪','オリンピック','パラリンピック',
-  '競馬','競輪','競艇','卓球','バレーボール','バスケ','Bリーグ','ラグビー','ボクシング','格闘技','プロレス','スポーツ',
-  '芸能','俳優','女優','歌手','アイドル','タレント','紅白','ドラマ','映画','声優','お笑い','芸人','ジャニーズ','熱愛','結婚発表',
-];
 
 // ---- 都道府県（気象庁の予報区コード） ----
 const PREFS = ['016000','020000','030000','040000','050000','060000','070000','080000','090000','100000',
@@ -104,6 +97,14 @@ function parseFeed(xml) {
   }).filter(x => x.t && /^https?:\/\/[^\s"'<>]+$/.test(x.l) && x.l.length < 2000);
 }
 
+// 読み込めなかった分類は飛ばし、見出しの言葉などの判定だけで続ける
+async function loadFilter() {
+  const res = await Promise.allSettled(EXCLUDE_FEEDS.map(u => get(u)));
+  const listed = res.flatMap(r => r.status === 'fulfilled' ? parseFeed(r.value) : []);
+  console.log('除外用の一覧', listed.length, '件', res.filter(r => r.status !== 'fulfilled').map(r => '取得失敗 ' + (r.reason?.message || r.reason)).join(' '));
+  return makeFilter(listed);
+}
+
 async function collect(feeds, isTech) {
   const seen = new Map();
   const status = [];
@@ -112,9 +113,9 @@ async function collect(feeds, isTech) {
     const f = feeds[i];
     if (r.status !== 'fulfilled') { status.push({ src: f.src, cat: f.cat, ok: false, err: String(r.reason?.message || r.reason) }); return; }
     const items = parseFeed(r.value);
-    status.push({ src: f.src, cat: f.cat, ok: true, n: items.length });
+    let dropped = 0;
     for (const it of items) {
-      if (EXCLUDE.some(w => it.t.includes(w))) continue;
+      if (excluded({ ...it, s: f.src })) { dropped++; continue; }
       const key = it.t.replace(/\s/g, '');
       let cat = f.cat;
       if (isTech && cat !== 'AI' && AI_WORDS.test(it.t)) cat = 'AI';
@@ -122,6 +123,7 @@ async function collect(feeds, isTech) {
       if (prev) { if (prev.c === '主要' && cat !== '主要') prev.c = cat; continue; }
       seen.set(key, { ...it, s: f.src, c: cat });
     }
+    status.push({ src: f.src, cat: f.cat, ok: true, n: items.length, dropped });
   });
   const all = [...seen.values()].sort((a, b) => (b.p || '').localeCompare(a.p || ''));
   return { updated: new Date().toISOString(), items: all.slice(0, 300), status, all };
@@ -191,7 +193,7 @@ async function googleLocal(name) {
     let t = strip(tag(b, ['title'])).slice(0, 300);
     if (src && t.endsWith(' - ' + src)) t = t.slice(0, -(src.length + 3));
     const l = strip(tag(b, ['link'])); const d = Date.parse(strip(tag(b, ['pubDate'])));
-    if (!t || !/^https?:\/\/[^\s"'<>]+$/.test(l) || l.length > 2000 || EXCLUDE.some(w => t.includes(w))) continue;
+    if (!t || !/^https?:\/\/[^\s"'<>]+$/.test(l) || l.length > 2000 || excluded({ t, l, s: src })) continue;
     out.push({ t, l, s: src || 'Google ニュース', p: isNaN(d) ? null : new Date(d).toISOString() });
   }
   return out;
@@ -244,6 +246,7 @@ async function events() {
 }
 
 await mkdir(OUT, { recursive: true });
+const excluded = await loadFilter();
 const [news, tech, w, tr] = await Promise.all([collect(PRIVATE ? [...DOMESTIC, ...DOMESTIC_PRIVATE] : DOMESTIC, false), collect(TECH, true), weather(), trains()]);
 console.log(PRIVATE ? '合言葉あり：暗号化して公開' : '合言葉なし：公開してよい取得元だけを使用');
 const ln = await localNews(news.all);
